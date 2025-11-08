@@ -1,0 +1,58 @@
+name: Publish Docker image
+
+on:
+  push:
+    branches:
+      - main
+    # optionally trigger on tags:
+    # tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+  packages: write    # required if using GITHUB_TOKEN for GHCR
+  id-token: write
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          # Use a PAT with package:write or use secrets.GHCR_PAT
+          password: ${{ secrets.GHCR_PAT }}
+
+      - name: Extract metadata (tags)
+        id: meta
+        run: |
+          echo "REPO=${GITHUB_REPOSITORY}" >> $GITHUB_OUTPUT
+          SHORT_SHA=$(echo ${GITHUB_SHA} | cut -c1-7)
+          echo "SHORT_SHA=$SHORT_SHA" >> $GITHUB_OUTPUT
+          echo "IMAGE_TAG=ghcr.io/${GITHUB_REPOSITORY}:${SHORT_SHA}" >> $GITHUB_OUTPUT
+          echo "IMAGE_LATEST=ghcr.io/${GITHUB_REPOSITORY}:latest" >> $GITHUB_OUTPUT
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          platforms: linux/amd64,linux/arm64
+          tags: ${{ steps.meta.outputs.IMAGE_TAG }},${{ steps.meta.outputs.IMAGE_LATEST }}
+          build-args: |
+            NODE_ENV=production
+
+      - name: Output image tag
+        run: echo "Image pushed: ${{ steps.meta.outputs.IMAGE_TAG }}"

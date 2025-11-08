@@ -1,0 +1,14 @@
+version: "3.8"
+
+services:
+  web:
+    image: ghcr.io/YOUR-GITHUB-ORG/your-repo:latest  # replaced by 'docker compose pull' in workflow
+    container_name: my-react-app
+    restart: always
+    ports:
+      - "80:80"
+    environment:
+      - NODE_ENV=production
+    # volumes:    # only if you need e.g. local certs
+    #   - ./some-volume:/data
+

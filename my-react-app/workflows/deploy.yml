@@ -1,0 +1,44 @@
+name: Deploy to remote server
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    needs: []            # optional: set to needs: build-and-push if in same workflow
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up image info
+        id: vars
+        run: |
+          SHORT_SHA=$(echo ${GITHUB_SHA} | cut -c1-7)
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY}:${SHORT_SHA}"
+          LATEST="ghcr.io/${GITHUB_REPOSITORY}:latest"
+          echo "IMAGE=${IMAGE}" >> $GITHUB_OUTPUT
+          echo "LATEST=${LATEST}" >> $GITHUB_OUTPUT
+
+      - name: Deploy via SSH (pull & restart)
+        uses: appleboy/ssh-action@v0.1.7
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          script: |
+            echo "Logging into GHCR on remote server..."
+            echo "${{ secrets.GHCR_PAT }}" | docker login ghcr.io -u "${{ secrets.GHCR_USERNAME }}" --password-stdin
+            echo "Pulling image $IMAGE"
+            docker pull $IMAGE || docker pull $LATEST
+            # Optional: update tag 'current'
+            docker tag $IMAGE my-react-app:current || true
+            # If you're using docker compose at /srv/my-react-app/docker-compose.yml
+            cd /srv/my-react-app || exit 1
+            docker compose pull
+            docker compose up -d --remove-orphans --build
+            docker image prune -f || true
